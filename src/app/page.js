@@ -3,53 +3,77 @@
 import { useState } from 'react';
 import SearchableDropdown from './components/SearchableDropdown';
 import owners from './owners.json';
+import mammoth from 'mammoth';
 
 export default function Home() {
-  const [factSheet, setFactSheet] = useState(null);
   const [selectedOwner, setSelectedOwner] = useState(null);
   const [factCheckResult, setFactCheckResult] = useState(null);
   const [generatedContent, setGeneratedContent] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   // State to hold the original content from the webpage
   const [originalContent, setOriginalContent] = useState('');
+  const [factSheetText, setFactSheetText] = useState('');
 
-  const handleFileChange = (e) => {
-    setFactSheet(e.target.files[0]);
+  const handleFileChange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) {
+      setFactSheetText('');
+      return;
+    }
+
+    // Use FileReader to read the file into an ArrayBuffer
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const arrayBuffer = event.target.result;
+      try {
+        // Use mammoth to extract the raw text
+        const result = await mammoth.extractRawText({ arrayBuffer });
+        setFactSheetText(result.value);
+      } catch (error) {
+        console.error('Error parsing .docx file:', error);
+        alert('Failed to parse the .docx file. Please try another file.');
+      }
+    };
+    reader.readAsArrayBuffer(file);
   };
 
   const handleFactCheck = async () => {
-    if (!factSheet || !selectedOwner) {
+    // Check for the text content, not the file
+    if (!factSheetText || !selectedOwner) {
       alert('Please upload a fact sheet and select a person.');
       return;
     }
 
     setIsLoading(true);
     setGeneratedContent(null);
-    setOriginalContent(''); // Reset previous content
-
-    const formData = new FormData();
-    formData.append('file', factSheet);
-    formData.append('url', selectedOwner.url);
+    setOriginalContent('');
 
     try {
       const response = await fetch('/api/fact-check', {
         method: 'POST',
-        body: formData,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          factSheetText: factSheetText, // Send the extracted text
+          url: selectedOwner.url,
+        }),
       });
       const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'API Error');
+
       setFactCheckResult(data.comparison);
-      // Save the original content for the next step
       setOriginalContent(data.originalContent);
     } catch (error) {
       console.error('Error during fact check:', error);
-      alert('An error occurred during the fact-checking process.');
+      alert(`An error occurred: ${error.message}`);
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleGenerateContent = async () => {
-    if (!factSheet || !originalContent) {
+    if (!factSheetText || !originalContent) { 
       alert('Please perform a fact-check first to load the original content.');
       return;
     }
@@ -57,21 +81,26 @@ export default function Home() {
     setIsLoading(true);
     setFactCheckResult(null);
 
-    const formData = new FormData();
-    formData.append('file', factSheet);
-    // Append the original content to the form data
-    formData.append('originalContent', originalContent);
-
     try {
+      // CHANGED: We now send a JSON payload
       const response = await fetch('/api/generate-content', {
         method: 'POST',
-        body: formData,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          factSheetText: factSheetText, // Send the extracted text
+          originalContent: originalContent,
+        }),
       });
       const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'API Error');
+
       setGeneratedContent(data.newContent);
-    } catch (error) {
+    } catch (error)
+    {
       console.error('Error generating content:', error);
-      alert('An error occurred while generating new content.');
+      alert(`An error occurred: ${error.message}`);
     } finally {
       setIsLoading(false);
     }
@@ -99,7 +128,7 @@ export default function Home() {
           />
           <button
             onClick={handleFactCheck}
-            disabled={isLoading || !factSheet || !selectedOwner}
+            disabled={isLoading || !factSheetText || !selectedOwner}
             className="w-full bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded disabled:bg-gray-400"
           >
             {isLoading ? 'Checking...' : 'Fact Check'}

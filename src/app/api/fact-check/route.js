@@ -7,17 +7,12 @@ import { z } from "zod";
 
 export async function POST(request) {
     try {
-        const formData = await request.formData();
-        const file = formData.get('file');
-        const url = formData.get('url');
+        const body = await request.json();
+        const { factSheetText, url } = body;
 
-        if (!file || !url) {
-            return NextResponse.json({ error: 'Missing file or URL' }, { status: 400 });
+        if (!factSheetText || !url) {
+            return NextResponse.json({ error: 'Missing factSheetText or URL' }, { status: 400 });
         }
-
-        // 1️⃣ Extract text from .docx
-        const fileBuffer = await file.arrayBuffer();
-        const { value: factSheetText } = await mammoth.extractRawText({ buffer: fileBuffer });
 
         // 2️⃣ Load web content
         const loader = new CheerioWebBaseLoader(url, { selector: 'main' });
@@ -62,7 +57,7 @@ export async function POST(request) {
         For each issue, provide: incorrect_statement, correct_statement, and explanation.
         Make sure to identify all incorrect statements on the web page. 
         If things are outdated, for example the page sais it was purchased 10 years ago but it is no longer relevant, consider that a mistake.  
-        If something is not explicitly mentioned in the fact sheet but is on the website, assume that is correct. 
+        If something is not explicitly mentioned in the fact sheet but is on the web page, assume that the web page correct. 
 
         Web Page Content:
         ---

@@ -1,22 +1,15 @@
 import { NextResponse } from 'next/server';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { HumanMessage } from '@langchain/core/messages';
-import mammoth from 'mammoth';
 
 export async function POST(request) {
     try {
-        const formData = await request.formData();
-        const file = formData.get('file');
-        // Retrieve the original content from the request
-        const originalContent = formData.get('originalContent');
+        const body = await request.json();
+        const { factSheetText, originalContent } = body;
 
-        if (!file || !originalContent) {
-            return NextResponse.json({ error: 'Missing file or original content' }, { status: 400 });
+        if (!factSheetText || !originalContent) {
+            return NextResponse.json({ error: 'Missing factSheetText or originalContent' }, { status: 400 });
         }
-
-        // 1. Extract text from .docx file
-        const fileBuffer = await file.arrayBuffer();
-        const { value: factSheetText } = await mammoth.extractRawText({ buffer: fileBuffer });
 
         // 2. Use Gemini with the enhanced prompt
         const model = new ChatGoogleGenerativeAI({
